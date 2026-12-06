@@ -91,6 +91,9 @@ available during capture. When capture ends, :class:`~testfixtures.loguru.Loguru
 restores those fields, so configuration changes made inside the capture do not affect
 later tests. Nested captures restore the extra fields of the enclosing capture.
 
+Sinks added during capture are stopped when the capture ends, before the
+original sinks are restored.
+
 To capture ``extra`` alongside the default level and message, include it in the ``attributes``:
 
 .. code-block:: python
@@ -250,19 +253,22 @@ This can be tested with a unit test such as the following:
     def test_setup_logging() -> None:
         with Replacer() as replace:
             replace(logger._core.handlers, {}, container=logger._core, name='handlers')
-            setup_logging(level='WARNING')
-            handlers = list(logger._core.handlers.values())
-            compare(
-                handlers,
-                expected=[
-                    like(
-                        LoguruHandler,
-                        levelno=logging.WARNING,
-                        _sink=like(StreamSink, _stream=sys.stderr),
-                    )
-                ],
-            )
-            compare(handlers[0]._formatter.strip(), expected='{level} {message}\n{exception}')
+            try:
+                setup_logging(level='WARNING')
+                handlers = list(logger._core.handlers.values())
+                compare(
+                    handlers,
+                    expected=[
+                        like(
+                            LoguruHandler,
+                            levelno=logging.WARNING,
+                            _sink=like(StreamSink, _stream=sys.stderr),
+                        )
+                    ],
+                )
+                compare(handlers[0]._formatter.strip(), expected='{level} {message}\n{exception}')
+            finally:
+                logger.remove()
 
 .. check it:
 

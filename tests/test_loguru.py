@@ -1,4 +1,5 @@
 import logging
+from io import StringIO
 from pathlib import Path
 
 import pytest
@@ -28,6 +29,27 @@ def clean_loguru():
 
 
 class TestLogCapture:
+
+    def test_closes_temporary_sink_and_restores_original_sink(self):
+        class StoppableStream(StringIO):
+            def stop(self) -> None:
+                self.close()
+
+        original = StoppableStream()
+        temporary = StoppableStream()
+        logger.add(original, format='{message}')
+        try:
+            with LogCapture(LoguruSource()):
+                logger.add(temporary, format='{message}')
+                logger.info('during capture')
+                compare(temporary.getvalue(), expected='during capture\n')
+                compare(original.getvalue(), expected='')
+
+            compare(temporary.closed, expected=True)
+            logger.info('after capture')
+            compare(original.getvalue(), expected='after capture\n')
+        finally:
+            temporary.close()
 
     def test_simple(self):
         with LogCapture(LoguruSource()) as log:

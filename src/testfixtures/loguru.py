@@ -62,7 +62,6 @@ class LoguruSource:
         self.attributes = attributes
         self._kw: dict[str, Any] = {'level': level, 'colorize': False, 'catch': False, **kw}
         self._collector: Callable[[Entry], None] | None = None
-        self._id: int | None = None
         self._original_handlers: dict | None = None
         self._original_min_level: int | None = None
         self._original_extra: dict[str, Any] | None = None
@@ -100,17 +99,18 @@ class LoguruSource:
         self._original_min_level = core.min_level
         self._original_extra = dict(core.extra)
         core.handlers = {}  # hide existing sinks, don't stop them
-        self._id = logger.add(self, format="{message}", **self._kw)
+        logger.add(self, format="{message}", **self._kw)
 
     def uninstall(self) -> None:
         if self._original_handlers is not None:
             self._collector = None  # suppress the shutdown warning from stop()
             core = logger._core  # type: ignore[attr-defined]
-            if self._id in core.handlers:
-                logger.remove(self._id)  # stop only the capture handler
-            core.min_level = self._original_min_level
-            core.handlers = self._original_handlers  # restore live sinks
-            core.extra = self._original_extra
-            self._original_handlers = None
-            self._original_extra = None
-            self._id = None
+            try:
+                for handler_id in tuple(core.handlers):
+                    logger.remove(handler_id)
+            finally:
+                core.min_level = self._original_min_level
+                core.handlers = self._original_handlers
+                core.extra = self._original_extra
+                self._original_handlers = None
+                self._original_extra = None
